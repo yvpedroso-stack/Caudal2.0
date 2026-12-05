@@ -1,0 +1,234 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.7 }
+      - name: Crear proyecto Android
+        run: |
+          mkdir -p caudal-app
+          cat > caudal-app/settings.gradle <<'ENDFILE'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "Caudal"
+          include ':app'
+          ENDFILE
+          cat > caudal-app/build.gradle <<'ENDFILE'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          ENDFILE
+          cat > caudal-app/gradle.properties <<'ENDFILE'
+          org.gradle.jvmargs=-Xmx2048m
+          android.nonTransitiveRClass=true
+          ENDFILE
+          mkdir -p caudal-app/app
+          cat > caudal-app/app/build.gradle <<'ENDFILE'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.caudal.app'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.caudal.app"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "2.0"
+              }
+              buildTypes { release { minifyEnabled false } }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+          }
+          ENDFILE
+          mkdir -p caudal-app/app/src/main
+          cat > caudal-app/app/src/main/AndroidManifest.xml <<'ENDFILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="Caudal"
+                  android:icon="@drawable/ic_launcher"
+                  android:allowBackup="true"
+                  android:theme="@style/AppTheme">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          ENDFILE
+          mkdir -p caudal-app/app/src/main/java/com/caudal/app
+          cat > caudal-app/app/src/main/java/com/caudal/app/MainActivity.java <<'ENDFILE'
+          package com.caudal.app;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  web = new WebView(this);
+                  setContentView(web);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                          Uri u = r.getUrl();
+                          if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) {
+                              startActivity(new Intent(Intent.ACTION_VIEW, u));
+                              return true;
+                          }
+                          return false;
+                      }
+                  });
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+              }
+          }
+          ENDFILE
+          mkdir -p caudal-app/app/src/main/res/values
+          cat > caudal-app/app/src/main/res/values/styles.xml <<'ENDFILE'
+          <resources>
+              <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+                  <item name="android:statusBarColor">#0B1516</item>
+                  <item name="android:navigationBarColor">#0B1516</item>
+              </style>
+          </resources>
+          ENDFILE
+          mkdir -p caudal-app/app/src/main/res/drawable
+          cat > caudal-app/app/src/main/res/drawable/ic_launcher.xml <<'ENDFILE'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#0B1516" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#14B8A6" android:pathData="M24,58 Q39,38 54,58 T84,58 L84,70 Q69,50 54,70 T24,70 Z"/>
+          </vector>
+          ENDFILE
+          mkdir -p caudal-app/app/src/main/assets
+          cat > caudal-app/app/src/main/assets/index.html <<'ENDFILE'
+          <!doctype html>
+          <html lang="es"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <title>Caudal v2 — Finanzas personales multimoneda</title>
+          <style>
+          :root{--bg:#f3f8f7;--card:#fff;--tx:#0b1516;--mu:#5b7274;--ac:#0f9f94;--on:#fff;--bd:#d6e4e2;--bad:#c0392b;--ok:#1b8f5a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+          @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1516;--card:#12211f;--tx:#e6f1ef;--mu:#8fa8a6;--ac:#14b8a6;--on:#04201d;--bd:#223735;--bad:#f0776b;--ok:#4fd1a1;color-scheme:dark}}
+          :root[data-theme="dark"]{--bg:#0b1516;--card:#12211f;--tx:#e6f1ef;--mu:#8fa8a6;--ac:#14b8a6;--on:#04201d;--bd:#223735;--bad:#f0776b;--ok:#4fd1a1;color-scheme:dark}
+          html{scroll-padding-top:env(safe-area-inset-top,0px)}
+          body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:84px}
+          main{max-width:640px;margin:auto;padding:14px}
+          h1{font-size:22px;margin:4px 0 12px}h1 small{font-size:12px;color:var(--ac);font-weight:600}
+          h2{font-size:16px;margin:0 0 8px}
+          .c{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:10px}
+          .g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g .c{margin:0}.g+.c{margin-top:8px}
+          .m{color:var(--mu);font-size:12px}.big{font-size:20px;font-weight:700}
+          input,select,button{font:inherit;padding:9px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);min-width:0}
+          button{background:var(--ac);color:var(--on);border:0;cursor:pointer;font-weight:600}
+          button.s{background:transparent;color:var(--mu);border:1px solid var(--bd);padding:6px 9px}
+          label{display:flex;flex-direction:column;gap:2px}
+          .r{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.r>*{flex:1}
+          .row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--bd)}
+          .bar{height:8px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac)}
+          .bad{color:var(--bad)}.ok{color:var(--ok)}
+          nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+          nav button{flex:1;background:none;color:var(--mu);font-size:12px;border-radius:8px}nav button.on{color:var(--ac)}
+          </style></head><body>
+          <main><h1>Caudal <small>v2</small></h1><div id="app"></div></main>
+          <nav>
+          <button data-t="res" onclick="go('res')">Resumen</button>
+          <button data-t="tx" onclick="go('tx')">Movimientos</button>
+          <button data-t="bud" onclick="go('bud')">Presupuesto</button>
+          <button data-t="buy" onclick="go('buy')">Compras</button>
+          </nav>
+          <script>
+          const CATS=['Alimentos','Hogar','Transporte','Salud','Ocio','Ropa','Otros'],CUR=['USD','FCA','CUP'];
+          let S={rates:{USD:1,FCA:1,CUP:120},rd:'',tx:[],bud:{},plans:[]},tab='res';
+          try{const r=localStorage.getItem('caudal2');if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+          const $=id=>document.getElementById(id),
+          esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+          usd=(a,c)=>a/S.rates[c],n2=x=>x.toLocaleString('es',{maximumFractionDigits:2}),
+          eq=u=>CUR.map(c=>n2(u*S.rates[c])+' '+c).join(' · '),
+          today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10),
+          month=()=>today().slice(0,7),inM=t=>t.d.slice(0,7)===month(),uid=()=>Math.random().toString(36).slice(2,9),
+          opt=(a,s)=>a.map(x=>`<option${x===s?' selected':''}>${x}</option>`).join(''),
+          sum=(k,f=()=>true)=>S.tx.filter(t=>t.k===k&&f(t)).reduce((s,t)=>s+usd(t.a,t.c),0),
+          spent=k=>S.tx.filter(t=>t.k==='gasto'&&t.cat===k&&inM(t)).reduce((s,t)=>s+usd(t.a,t.c),0),
+          limit=k=>S.bud[k]?usd(S.bud[k].a,S.bud[k].c):null,
+          avail=k=>{const l=limit(k);return l===null?null:l-spent(k)};
+
+          function res(){
+           const m=sum('ingreso',inM),g=sum('gasto',inM),b=m-g-sum('ahorro',inM);
+           const card=(l,u,cl='')=>`<div class="c"><div class="m">${l}</div><div class="big ${cl}">${n2(u)} USD</div><div class="m">${CUR.slice(1).map(c=>n2(u*S.rates[c])+' '+c).join(' · ')}</div></div>`;
+           return `${S.rd===today()?'':'<div class="c bad"><b>Actualiza las tasas de hoy</b><div class="m">Última actualización: '+(S.rd||'nunca')+'</div></div>'}<div class="g">${card('Ingresos del mes',m,'ok')}${card('Gastos del mes',g,'bad')}${card('Ahorro acumulado',sum('ahorro'))}${card('Deudas pendientes',sum('deuda',t=>!t.paid),'bad')}</div>
+           ${card('Balance del mes (ingresos − gastos − ahorro)',b,b<0?'bad':'ok')}
+           <div class="c"><h2>Tasas de cambio</h2><div class="m">Unidades por 1 USD. Última actualización: ${S.rd||'nunca'}</div><div class="r"><label class="m">FCA<input id="rf" type="number" step="any" value="${S.rates.FCA}" onchange="setRates()"></label><label class="m">CUP<input id="rc" type="number" step="any" value="${S.rates.CUP}" onchange="setRates()"></label></div><div class="r"><button onclick="okRates()">Mantener tasas de hoy</button><a class="m" href="https://eltoque.com" target="_blank" rel="noopener" style="align-self:center">Consultar El Toque ↗</a></div></div>`}
+
+          function tx(){
+           const L=[...S.tx].sort((a,b)=>b.d.localeCompare(a.d));
+           return `<div class="c"><h2>Nuevo movimiento</h2>
+           <div class="r"><select id="k"><option value="ingreso">Ingreso</option><option value="gasto">Gasto</option><option value="ahorro">Ahorro</option><option value="deuda">Deuda</option></select><input id="a" type="number" min="0" step="any" placeholder="Monto"><select id="c">${opt(CUR)}</select></div>
+           <div class="r"><select id="cat">${opt(CATS)}</select><input id="n" placeholder="Nota"><input id="d" type="date" value="${today()}"></div>
+           <div class="m" style="margin-bottom:6px">La categoría solo aplica a los gastos.</div><button onclick="addTx()" style="width:100%">Agregar</button></div>
+           <div class="c"><h2>Historial</h2>${L.map(t=>`<div class="row"><div><b>${t.k}${t.k==='gasto'?' · '+t.cat:''}</b>${t.k==='deuda'&&t.paid?' ✓ pagada':''}<div class="m">${esc(t.n||'')} ${t.d}</div><div class="m">${eq(usd(t.a,t.c))}</div></div><div style="text-align:right"><b class="${t.k==='gasto'||t.k==='deuda'?'bad':'ok'}">${n2(t.a)} ${t.c}</b><div>${t.k==='deuda'?`<button class="s" onclick="pay('${t.id}')">${t.paid?'Reabrir':'Pagada'}</button> `:''}<button class="s" onclick="delTx('${t.id}')">✕</button></div></div></div>`).join('')||'<div class="m">Sin movimientos todavía.</div>'}</div>`}
+
+          function bud(){
+           return `<div class="c"><h2>Presupuesto mensual por categoría</h2><div class="m">Los gastos del mes, incluidas las compras confirmadas, se descuentan de aquí.</div></div>`+CATS.map(k=>{
+            const b=S.bud[k],l=limit(k),s=spent(k),p=l?Math.min(100,s/l*100):0;
+            return `<div class="c"><div class="r"><b style="flex:2;align-self:center">${k}</b><input id="ba-${k}" type="number" min="0" step="any" placeholder="Límite" value="${b?b.a:''}" onchange="setBud('${k}')"><select id="bc-${k}" onchange="setBud('${k}')">${opt(CUR,b?b.c:'USD')}</select></div>
+            ${l?`<div class="bar"><i style="width:${p}%;${s>l?'background:var(--bad)':''}"></i></div><div class="m">Gastado ${n2(s)} de ${n2(l)} USD</div><div class="m ${l-s<0?'bad':'ok'}">Disponible: ${eq(l-s)}</div>`:'<div class="m">Sin límite definido</div>'}</div>`}).join('')}
+
+          function buy(){
+           return `<div class="c"><h2>Planificar compra</h2><div class="r"><input id="pn" placeholder="Nombre (ej. Compra del mes)"><button onclick="addPlan()" style="flex:0 0 auto">Crear</button></div><div class="m">Confirma cada producto por separado: al hacerlo se registra como gasto y se descuenta del presupuesto de su categoría.</div></div>`+
+           S.plans.map(p=>{
+            const pend=p.items.filter(i=>!i.tid).reduce((s,i)=>s+usd(i.a,i.c),0);
+            return `<div class="c"><div class="row" style="border:0;padding-top:0"><h2 style="margin:0">${esc(p.n)}</h2><button class="s" onclick="delPlan('${p.id}')">Eliminar</button></div><div class="m">Pendiente: ${eq(pend)}</div>`+
+            p.items.map(i=>{
+             const av=avail(i.cat),u=usd(i.a,i.c);
+             const w=i.tid?'<span class="ok">Comprado ✓</span>':av===null?'Sin presupuesto en esta categoría':u>av?`<span class="bad">Excede lo disponible (${n2(av)} USD)</span>`:`Disponible: ${n2(av)} USD`;
+             return `<div class="row"><div><b>${esc(i.n)}</b> · ${n2(i.a)} ${i.c}<div class="m">${i.cat} · ${w}</div></div><div>${i.tid?`<button class="s" onclick="undo('${p.id}','${i.id}')">Deshacer</button>`:`<button onclick="conf('${p.id}','${i.id}')">Confirmar</button>`} <button class="s" onclick="delItem('${p.id}','${i.id}')">✕</button></div></div>`}).join('')+
+            `<div class="r" style="margin-top:8px"><input id="in-${p.id}" placeholder="Producto"><input id="ia-${p.id}" type="number" min="0" step="any" placeholder="Precio"></div><div class="r"><select id="ic-${p.id}">${opt(CUR)}</select><select id="ik-${p.id}">${opt(CATS)}</select><button onclick="addItem('${p.id}')">Añadir</button></div></div>`}).join('')}
+
+          const plan=id=>S.plans.find(p=>p.id===id);
+          function addTx(){const a=parseFloat($('a').value);if(!(a>0))return;S.tx.push({id:uid(),k:$('k').value,a,c:$('c').value,cat:$('cat').value,n:$('n').value.trim(),d:$('d').value||today(),paid:false});go()}
+          function delTx(id){S.tx=S.tx.filter(t=>t.id!==id);S.plans.forEach(p=>p.items.forEach(i=>{if(i.tid===id)i.tid=null}));go()}
+          function pay(id){const t=S.tx.find(t=>t.id===id);t.paid=!t.paid;go()}
+          function setBud(k){const a=parseFloat($('ba-'+k).value);if(a>0)S.bud[k]={a,c:$('bc-'+k).value};else delete S.bud[k];go()}
+          function setRates(){const f=parseFloat($('rf').value),c=parseFloat($('rc').value);if(f>0)S.rates.FCA=f;if(c>0)S.rates.CUP=c;S.rd=today();go()}
+          function okRates(){S.rd=today();go()}
+          function addPlan(){const n=$('pn').value.trim();if(!n)return;S.plans.unshift({id:uid(),n,items:[]});go()}
+          function delPlan(id){S.plans=S.plans.filter(p=>p.id!==id);go()}
+          function addItem(pid){const n=$('in-'+pid).value.trim(),a=parseFloat($('ia-'+pid).value);if(!n||!(a>0))return;plan(pid).items.push({id:uid(),n,a,c:$('ic-'+pid).value,cat:$('ik-'+pid).value,tid:null});go()}
+          function delItem(pid,iid){const p=plan(pid);p.items=p.items.filter(i=>i.id!==iid);go()}
+          function conf(pid,iid){const p=plan(pid),i=p.items.find(i=>i.id===iid);i.tid=uid();S.tx.push({id:i.tid,k:'gasto',a:i.a,c:i.c,cat:i.cat,n:i.n+' (compra: '+p.n+')',d:today(),paid:false});go()}
+          function undo(pid,iid){const i=plan(pid).items.find(i=>i.id===iid);S.tx=S.tx.filter(t=>t.id!==i.tid);i.tid=null;go()}
+          function go(t){if(t)tab=t;try{localStorage.setItem('caudal2',JSON.stringify(S))}catch(e){}
+           $('app').innerHTML={res,tx,bud,buy}[tab]();
+           document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab))}
+          go();
+          </script></body></html>
+          ENDFILE
+      - name: Compilar
+        run: cd caudal-app && gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: Caudal-APK, path: caudal-app/app/build/outputs/apk/debug/app-debug.apk }
